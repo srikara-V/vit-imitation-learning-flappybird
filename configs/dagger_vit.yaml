@@ -1,0 +1,30 @@
+name: dagger_vit
+method: dagger
+seed: 42
+eval_seeds: [0, 1, 2, 3, 4]
+
+vit_model: WinKawaks/vit-small-patch16-224
+
+epochs: 30
+epochs_per_iter: 12
+batch_size: 256
+lr: 0.0003
+weight_decay: 0.01
+hidden_dim: 256
+dropout: 0.1
+label_smoothing: 0.05
+grad_clip: 1.0
+class_weights: true
+
+dagger_iterations: 8
+dagger_beta_start: 1.0
+dagger_beta_end: 0.1
+dagger_rollout_episodes: 5
+dagger_initial_expert_episodes: 20
+
+max_steps: 10000
+eval_episodes_per_seed: 20
+eval_baseline: true
+
+wandb_project: flappy-vit-research
+no_wandb: true

@@ -1,4 +1,5 @@
 data/
+experiments/
 checkpoints/
 wandb/
 __pycache__/

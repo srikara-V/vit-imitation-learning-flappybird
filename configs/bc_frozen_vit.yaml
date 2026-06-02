@@ -1,0 +1,26 @@
+name: bc_frozen_vit
+method: bc
+seed: 42
+eval_seeds: [0, 1, 2, 3, 4]
+
+vit_model: WinKawaks/vit-small-patch16-224
+# embed_dir: data/embed  # default
+
+epochs: 50
+batch_size: 256
+lr: 0.0003
+weight_decay: 0.01
+val_frac: 0.15
+hidden_dim: 256
+dropout: 0.1
+label_smoothing: 0.05
+grad_clip: 1.0
+patience: 10
+class_weights: true
+
+max_steps: 10000
+eval_episodes_per_seed: 20
+eval_baseline: true
+
+wandb_project: flappy-vit-research
+no_wandb: true

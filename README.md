@@ -1,15 +1,15 @@
 # Flappy Bird × ViT (imitation learning)
 
-Behavior cloning on [flappy-bird-gymnasium](https://github.com/markub3327/flappy-bird-gymnasium): freeze **ViT-Small**, train a small **action head** (cross-entropy: flap vs no-op). Two pipelines:
+Behavior cloning on [flappy-bird-gymnasium](https://github.com/markub3327/flappy-bird-gymnasium): freeze **ViT-Small**, train a small **action head** (cross-entropy: flap vs no-op).
 
-| | **Offline** | **Live** |
-|---|-------------|----------|
-| Flow | collect → embed → train → play | expert plays + train in one loop |
-| Script | `collect.py`, `embed.py`, `train.py` | `live.py` |
-| Checkpoints | `checkpoints/offline/` | `checkpoints/live/` |
-| Tag | `"pipeline": "offline"` | `"pipeline": "live"` |
+Three tiers:
 
-Optional **QLoRA** (offline only) adapts the ViT on pixels end-to-end.
+| Tier | Purpose | Entry |
+|------|---------|-------|
+| **Tutorial** | Quick offline / live pipelines | `collect.py`, `live.py`, `train.py` |
+| **Research** | Rigorous BC + DAgger, multi-seed eval | [`RESEARCH.md`](RESEARCH.md), `src/research/run.py` |
+
+Optional **QLoRA** (tutorial offline only) adapts the ViT on pixels end-to-end.
 
 ## Setup
 
@@ -22,6 +22,25 @@ QLoRA training and inference additionally need `bitsandbytes` and a CUDA GPU:
 
 ```bash
 pip install -r requirements-qlora.txt
+```
+
+## Research experiments (rigorous)
+
+Episode-level splits, class-weighted BC, DAgger, multi-seed evaluation with 95% CIs. See **[RESEARCH.md](RESEARCH.md)** for methodology.
+
+```bash
+# Prepare embeddings (BC only)
+python src/collect.py --episodes 100
+python src/embed.py
+
+# Behavior cloning with early stopping on val F1
+python src/research/run.py --config configs/bc_frozen_vit.yaml
+
+# DAgger (collects expert data online — no pre-embed step)
+python src/research/run.py --config configs/dagger_vit.yaml
+
+# Results → experiments/<name>/results.json
+python src/play.py --ckpt-dir experiments/bc_frozen_vit --render none
 ```
 
 ## Live imitation (online)
@@ -72,9 +91,12 @@ python src/play.py
 
 | Path | Role |
 |------|------|
-| `src/live.py` | **Live** imitation: online embed + train while expert plays |
-| `src/collect.py` | **Offline** — record RGB frames + discrete actions |
-| `src/embed.py` | **Offline** — frozen ViT → `[CLS]` vectors |
-| `src/train.py` | **Offline** — action head or QLoRA fine-tuning |
-| `src/play.py` | Run a trained checkpoint (`--ckpt-dir` selects offline vs live) |
+| `RESEARCH.md` | Methodology, eval protocol, ablation ideas |
+| `configs/*.yaml` | Reproducible experiment configs |
+| `src/research/run.py` | **Research** — BC / DAgger experiment runner |
+| `src/live.py` | **Tutorial live** — online embed + train |
+| `src/collect.py` | **Tutorial offline** — record RGB frames + actions |
+| `src/embed.py` | **Tutorial offline** — frozen ViT → `[CLS]` vectors |
+| `src/train.py` | **Tutorial offline** — action head or QLoRA |
+| `src/play.py` | Run any checkpoint (`--ckpt-dir`) |
 | `src/model.py` | Shared action head + CLS helper |
