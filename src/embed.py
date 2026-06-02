@@ -16,6 +16,7 @@ from tqdm import tqdm
 from transformers import AutoImageProcessor, ViTModel
 
 from common import DEFAULT_VIT_ID, default_data_dir
+from model import cls_embedding
 
 
 @torch.inference_mode()
@@ -38,7 +39,7 @@ def embed_episode_file(
         batch = frames[start:end]
         pil = [Image.fromarray(batch[i]) for i in range(batch.shape[0])]
         inputs = processor(images=pil, return_tensors="pt").to(device)
-        hidden = vit(**inputs).last_hidden_state[:, 0, :].float().cpu().numpy()
+        hidden = cls_embedding(vit(**inputs).last_hidden_state).float().cpu().numpy()
         out[start:end] = hidden
 
     return out, np.asarray(actions, dtype=np.int64)

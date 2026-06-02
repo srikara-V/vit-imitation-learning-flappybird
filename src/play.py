@@ -107,6 +107,7 @@ def main() -> None:
         else:
             _cv2 = None
 
+        scores: list[int] = []
         for ep in range(args.episodes):
             env.reset()
             total_reward = 0.0
@@ -119,8 +120,12 @@ def main() -> None:
                 _obs, reward, term, trunc, info = env.step(action)
                 total_reward += float(reward)
                 if term or trunc:
-                    print(f"episode {ep+1}  score={info.get('score', '?')}  return~={total_reward:.1f}")
+                    score = int(info.get("score", 0))
+                    scores.append(score)
+                    print(f"episode {ep+1}  score={score}  return~={total_reward:.1f}")
                     break
+        if scores:
+            print(f"mean score over {len(scores)} episodes: {sum(scores) / len(scores):.1f}")
         env.close()
         if _cv2 is not None:
             _cv2.destroyAllWindows()
@@ -163,6 +168,7 @@ def main() -> None:
     else:
         _cv2 = None
 
+    scores: list[int] = []
     for ep in range(args.episodes):
         env.reset()
         total_reward = 0.0
@@ -175,8 +181,12 @@ def main() -> None:
             _obs, reward, term, trunc, info = env.step(action)
             total_reward += float(reward)
             if term or trunc:
-                print(f"episode {ep+1}  score={info.get('score', '?')}  return~={total_reward:.1f}")
+                score = int(info.get("score", 0))
+                scores.append(score)
+                print(f"episode {ep+1}  score={score}  return~={total_reward:.1f}")
                 break
+    if scores:
+        print(f"mean score over {len(scores)} episodes: {sum(scores) / len(scores):.1f}")
     env.close()
     if _cv2 is not None:
         _cv2.destroyAllWindows()
