@@ -27,6 +27,14 @@ def default_data_dir() -> Path:
     return repo_root() / "data"
 
 
+def default_offline_ckpt_dir() -> Path:
+    return repo_root() / "checkpoints" / "offline"
+
+
+def default_live_ckpt_dir() -> Path:
+    return repo_root() / "checkpoints" / "live"
+
+
 def make_flappy_env(*, render_mode: str | None, use_lidar: bool = False) -> gym.Env:
     import flappy_bird_gymnasium  # noqa: F401 — registers FlappyBird-v0
 

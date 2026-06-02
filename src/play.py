@@ -15,7 +15,7 @@ import torch
 from PIL import Image
 from transformers import AutoImageProcessor, ViTModel
 
-from common import make_flappy_env, rgb_frame, repo_root, set_seed, torch_load
+from common import default_offline_ckpt_dir, make_flappy_env, rgb_frame, set_seed, torch_load
 from model import ActionHead, cls_embedding
 
 
@@ -105,12 +105,14 @@ def main() -> None:
 
     set_seed(args.seed)
 
-    ckpt_dir = args.ckpt_dir or (repo_root() / "checkpoints")
+    ckpt_dir = args.ckpt_dir or default_offline_ckpt_dir()
     meta_path = ckpt_dir / "train_meta.json"
     if not meta_path.is_file():
-        raise SystemExit(f"Missing {meta_path}; train a model first.")
+        raise SystemExit(f"Missing {meta_path}; train a model first (offline or live).")
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    pipeline = meta.get("pipeline", "offline")
+    print(f"pipeline: {pipeline}")
     mode = meta.get("mode", "head")
     vit_id = meta["vit_model"]
     device = torch.device(args.device)

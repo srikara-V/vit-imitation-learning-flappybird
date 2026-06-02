@@ -20,7 +20,7 @@ from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 from transformers import AutoImageProcessor, ViTModel
 
-from common import DEFAULT_VIT_ID, default_data_dir, repo_root, set_seed
+from common import DEFAULT_VIT_ID, default_data_dir, default_offline_ckpt_dir, set_seed
 from model import ActionHead, cls_embedding
 
 
@@ -149,6 +149,7 @@ def train_head(args: argparse.Namespace) -> None:
             best_val = loss_va
             payload = {
                 "mode": "head",
+                "pipeline": "offline",
                 "vit_model": args.vit_model,
                 "embed_dim": embed_dim,
                 "head_state_dict": head.state_dict(),
@@ -160,6 +161,7 @@ def train_head(args: argparse.Namespace) -> None:
 
     meta = {
         "mode": "head",
+        "pipeline": "offline",
         "vit_model": args.vit_model,
         "embed_dim": embed_dim,
         "checkpoint": str(ckpt_dir / "action_head.pt"),
@@ -289,6 +291,7 @@ def train_qlora(args: argparse.Namespace) -> None:
 
     meta = {
         "mode": "qlora",
+        "pipeline": "offline",
         "vit_model": args.vit_model,
         "adapter_dir": str(ckpt_dir / "vit_lora_adapter"),
         "classifier": str(ckpt_dir / "qlora_classifier.pt"),
@@ -326,9 +329,8 @@ def build_argparser() -> argparse.ArgumentParser:
 def main() -> None:
     args = build_argparser().parse_args()
     set_seed(args.seed)
-    root = repo_root()
     if args.ckpt_dir is None:
-        args.ckpt_dir = root / "checkpoints"
+        args.ckpt_dir = default_offline_ckpt_dir()
     if args.mode == "head":
         args.embed_dir = args.embed_dir or (default_data_dir() / "embed")
         args.vit_model = args.vit_model  # stored in checkpoint for play.py
