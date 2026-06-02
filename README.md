@@ -9,7 +9,11 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-QLoRA training and inference additionally need `bitsandbytes` and a CUDA GPU.
+QLoRA training and inference additionally need `bitsandbytes` and a CUDA GPU:
+
+```bash
+pip install -r requirements-qlora.txt
+```
 
 ## Pipeline (default: frozen ViT + action head)
 

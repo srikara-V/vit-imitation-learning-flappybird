@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import random
 from pathlib import Path
 from typing import Any
 
 import gymnasium as gym
+import numpy as np
+import torch
 
 DEFAULT_VIT_ID = "WinKawaks/vit-small-patch16-224"
 
@@ -41,3 +44,24 @@ def rgb_frame(env: gym.Env) -> Any:
     if frame is None:
         raise RuntimeError("env.render() returned None; use render_mode='rgb_array'")
     return frame
+
+
+def set_seed(seed: int) -> None:
+    """Fix Python, NumPy, and PyTorch RNGs for reproducible runs."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def torch_load(path: Path, *, weights_only: bool | None = None) -> Any:
+    """Load a checkpoint; tolerate older PyTorch without ``weights_only``."""
+    kwargs: dict[str, Any] = {"map_location": "cpu"}
+    if weights_only is not None:
+        kwargs["weights_only"] = weights_only
+    try:
+        return torch.load(path, **kwargs)
+    except TypeError:
+        kwargs.pop("weights_only", None)
+        return torch.load(path, **kwargs)

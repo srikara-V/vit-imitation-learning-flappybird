@@ -20,7 +20,7 @@ from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 from transformers import AutoImageProcessor, ViTModel
 
-from common import DEFAULT_VIT_ID, default_data_dir, repo_root
+from common import DEFAULT_VIT_ID, default_data_dir, repo_root, set_seed
 from model import ActionHead, cls_embedding
 
 
@@ -325,6 +325,7 @@ def build_argparser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_argparser().parse_args()
+    set_seed(args.seed)
     root = repo_root()
     if args.ckpt_dir is None:
         args.ckpt_dir = root / "checkpoints"

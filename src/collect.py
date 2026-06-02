@@ -97,11 +97,15 @@ def main() -> None:
     env = make_flappy_env(render_mode="rgb_array", use_lidar=False)
 
     manifest: list[dict] = []
+    total_frames = 0
+    total_flaps = 0
     for ep in range(args.episodes):
         env.reset(seed=args.seed + ep)
         frames, actions = run_episode(env, args.mode, args.max_steps)
         if not frames:
             continue
+        total_frames += len(frames)
+        total_flaps += int(np.sum(actions))
         fpath = out_dir / f"ep_{ep:05d}.npz"
         np.savez_compressed(
             fpath,
@@ -119,6 +123,13 @@ def main() -> None:
 
     with open(out_dir / "manifest.json", "w", encoding="utf-8") as f:
         json.dump({"episodes": manifest, "seed": args.seed}, f, indent=2)
+
+    if manifest:
+        flap_frac = total_flaps / max(1, total_frames)
+        print(
+            f"done: {len(manifest)} episodes, {total_frames} frames, "
+            f"flap rate {100 * flap_frac:.1f}%"
+        )
 
     env.close()
     if args.mode == "human":

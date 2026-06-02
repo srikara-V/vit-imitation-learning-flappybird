@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -14,19 +15,8 @@ import torch
 from PIL import Image
 from transformers import AutoImageProcessor, ViTModel
 
-from common import make_flappy_env, rgb_frame, repo_root
+from common import make_flappy_env, rgb_frame, repo_root, set_seed, torch_load
 from model import ActionHead, cls_embedding
-
-
-def _torch_load(path: Path, *, weights_only: bool | None = None):
-    kwargs = {"map_location": "cpu"}
-    if weights_only is not None:
-        kwargs["weights_only"] = weights_only
-    try:
-        return torch.load(path, **kwargs)
-    except TypeError:
-        kwargs.pop("weights_only", None)
-        return torch.load(path, **kwargs)
 
 
 @torch.inference_mode()
@@ -60,11 +50,50 @@ def policy_step_qlora(
     return int(logits.argmax(dim=-1).item())
 
 
+def run_episodes(
+    env,
+    *,
+    episodes: int,
+    max_steps: int,
+    policy_fn: Callable[[np.ndarray], int],
+    window_title: str | None,
+    seed: int = 0,
+) -> list[int]:
+    cv2 = None
+    if window_title is not None:
+        import cv2 as cv2
+
+    scores: list[int] = []
+    for ep in range(episodes):
+        env.reset(seed=seed + ep)
+        total_reward = 0.0
+        for _t in range(max_steps):
+            frame = np.asarray(rgb_frame(env), dtype=np.uint8)
+            if cv2 is not None:
+                cv2.imshow(window_title, frame[:, :, ::-1])
+                cv2.waitKey(1)
+            action = policy_fn(frame)
+            _obs, reward, term, trunc, info = env.step(action)
+            total_reward += float(reward)
+            if term or trunc:
+                score = int(info.get("score", 0))
+                scores.append(score)
+                print(f"episode {ep+1}  score={score}  return~={total_reward:.1f}")
+                break
+
+    if scores:
+        print(f"mean score over {len(scores)} episodes: {sum(scores) / len(scores):.1f}")
+    if cv2 is not None:
+        cv2.destroyAllWindows()
+    return scores
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Play Flappy Bird with trained ViT agent")
     parser.add_argument("--ckpt-dir", type=Path, default=None)
     parser.add_argument("--episodes", type=int, default=5)
     parser.add_argument("--max-steps", type=int, default=10_000)
+    parser.add_argument("--seed", type=int, default=0, help="Env reset seed for episode 1")
     parser.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument(
         "--render",
@@ -73,6 +102,8 @@ def main() -> None:
         help="human=window (slower); none=headless rgb_array loop",
     )
     args = parser.parse_args()
+
+    set_seed(args.seed)
 
     ckpt_dir = args.ckpt_dir or (repo_root() / "checkpoints")
     meta_path = ckpt_dir / "train_meta.json"
@@ -83,10 +114,13 @@ def main() -> None:
     mode = meta.get("mode", "head")
     vit_id = meta["vit_model"]
     device = torch.device(args.device)
+    window = "FlappyBird agent" if args.render == "human" else None
+
+    env = make_flappy_env(render_mode="rgb_array", use_lidar=False)
 
     if mode == "head":
         head_ckpt = ckpt_dir / "action_head.pt"
-        pack = _torch_load(head_ckpt, weights_only=False)
+        pack = torch_load(head_ckpt, weights_only=False)
         processor = AutoImageProcessor.from_pretrained(pack["vit_model"])
         vit = ViTModel.from_pretrained(pack["vit_model"]).to(device)
         vit.eval()
@@ -100,35 +134,15 @@ def main() -> None:
         head.load_state_dict(pack["head_state_dict"])
         head.eval()
 
-        env = make_flappy_env(render_mode="rgb_array", use_lidar=False)
-        show = args.render == "human"
-        if show:
-            import cv2 as _cv2
-        else:
-            _cv2 = None
-
-        scores: list[int] = []
-        for ep in range(args.episodes):
-            env.reset()
-            total_reward = 0.0
-            for _t in range(args.max_steps):
-                frame = np.asarray(rgb_frame(env), dtype=np.uint8)
-                if _cv2 is not None:
-                    _cv2.imshow("FlappyBird agent", frame[:, :, ::-1])
-                    _cv2.waitKey(1)
-                action = policy_step_head(frame, processor, vit, head, device)
-                _obs, reward, term, trunc, info = env.step(action)
-                total_reward += float(reward)
-                if term or trunc:
-                    score = int(info.get("score", 0))
-                    scores.append(score)
-                    print(f"episode {ep+1}  score={score}  return~={total_reward:.1f}")
-                    break
-        if scores:
-            print(f"mean score over {len(scores)} episodes: {sum(scores) / len(scores):.1f}")
+        run_episodes(
+            env,
+            episodes=args.episodes,
+            max_steps=args.max_steps,
+            policy_fn=lambda frame: policy_step_head(frame, processor, vit, head, device),
+            window_title=window,
+            seed=args.seed,
+        )
         env.close()
-        if _cv2 is not None:
-            _cv2.destroyAllWindows()
         return
 
     # QLoRA inference
@@ -153,43 +167,23 @@ def main() -> None:
     vit_device = next(vit.parameters()).device
     cls_path = Path(meta["classifier"])
     try:
-        clf_state = _torch_load(cls_path, weights_only=True)
+        clf_state = torch_load(cls_path, weights_only=True)
     except Exception:
-        clf_state = _torch_load(cls_path, weights_only=None)
+        clf_state = torch_load(cls_path, weights_only=None)
     embed_dim = vit.config.hidden_size
     classifier = torch.nn.Linear(embed_dim, 2).to(vit_device)
     classifier.load_state_dict(clf_state)
     classifier.eval()
 
-    env = make_flappy_env(render_mode="rgb_array", use_lidar=False)
-    show = args.render == "human"
-    if show:
-        import cv2 as _cv2
-    else:
-        _cv2 = None
-
-    scores: list[int] = []
-    for ep in range(args.episodes):
-        env.reset()
-        total_reward = 0.0
-        for _t in range(args.max_steps):
-            frame = np.asarray(rgb_frame(env), dtype=np.uint8)
-            if _cv2 is not None:
-                _cv2.imshow("FlappyBird agent (QLoRA)", frame[:, :, ::-1])
-                _cv2.waitKey(1)
-            action = policy_step_qlora(frame, processor, vit, classifier, vit_device)
-            _obs, reward, term, trunc, info = env.step(action)
-            total_reward += float(reward)
-            if term or trunc:
-                score = int(info.get("score", 0))
-                scores.append(score)
-                print(f"episode {ep+1}  score={score}  return~={total_reward:.1f}")
-                break
-    if scores:
-        print(f"mean score over {len(scores)} episodes: {sum(scores) / len(scores):.1f}")
+    run_episodes(
+        env,
+        episodes=args.episodes,
+        max_steps=args.max_steps,
+        policy_fn=lambda frame: policy_step_qlora(frame, processor, vit, classifier, vit_device),
+        window_title="FlappyBird agent (QLoRA)" if window else None,
+        seed=args.seed,
+    )
     env.close()
-    if _cv2 is not None:
-        _cv2.destroyAllWindows()
 
 
 if __name__ == "__main__":
